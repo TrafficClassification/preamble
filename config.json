@@ -1,0 +1,38 @@
+{
+  "parameters": 9949888,
+  "vocab_size": 3000,
+  "layers": 4,
+  "embedding": 448,
+  "attention_heads": 14,
+  "kv_heads": 7,
+  "head_dim": 32,
+  "intermediate": 1152,
+  "context_length": 1024,
+  "rotary_base": 1000000,
+  "adaptation_input_bytes": 512,
+  "readout": "last observed causal state",
+  "seed": 42,
+  "stage1": {
+    "source_sha256": "2b690cc27c6e2776a8e23c06ad3b0e7f237d3822104c3ed2151aed3858e85961",
+    "safetensors_sha256": "69a1fcd1fc952e90e7d095ef83cc8d988ccfbf0d089b8827f7d846b1a1a446e9",
+    "best_step": 264000,
+    "stop_step": 266240,
+    "max_steps": 266240,
+    "train_rows": 8519540,
+    "best_validation_nll": 2.044885490410344,
+    "source_corpus_sha256": "7d7d0c0cf3f5e9d155aa0e577b88dfeced3206dfdec5d1b1b62626d318c90526",
+    "seen_targets_at_stop": 1056502028
+  },
+  "stage2": {
+    "source_sha256": "00adf6ba6a6e96fc9333c083bea4cf9f9e2869419a8b129741f7258c76369173",
+    "safetensors_sha256": "9de9b0eb6702e91b6be7477f8a4b0fcdd634ecc6a7ecc914212d1187b031ec2c",
+    "best_step": 620000,
+    "stop_step": 630000,
+    "max_steps": 725608,
+    "train_rows": 2241633,
+    "best_validation_nll": 0.5708750827396065,
+    "source_corpus_sha256": "0e364160c76b94d5cb3c57c76f8120c452a6041b2cf65c9fe32d8a8781dee3af",
+    "seen_targets_at_stop": 4830648600
+  },
+  "tokenizer_sha256": "b48f7f785e9924eaac875cbb1d69ea769b36985a414a8ebe4f5b01623e41b147"
+}
