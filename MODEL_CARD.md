@@ -37,7 +37,7 @@ label = classify(model, classes, bytes(range(64)))
 
 ## 预训练复现
 
-reproduce 目录包含原训练循环、选定的验证行号以及准备两阶段 BPE 缓存的入口。取得原始预分词缓存 stage1_train.bin 与 stage2_train.bin 后，运行下列命令。程序核对两个缓存的 SHA-256、右填充和训练样本数，按原固定种子 42 训练。输出目录支持按已保存的更新步续训。原始流量和 ET-BERT 权重分别由其数据持有人和模型作者提供。
+reproduce 目录包含原训练循环、选定的验证行号以及准备两阶段 BPE 缓存的入口。程序核对 stage1_train.bin 与 stage2_train.bin 的 SHA-256、右填充和训练样本数，按固定种子 42 训练。这两份分词缓存和原始预训练语料都不随本仓库发布。ET-BERT 权重由原作者提供。
 
 ```sh
 CUDA_VISIBLE_DEVICES=0 python reproduce/pretrain.py --corpus /path/to/bpe_corpus --output /path/to/run
