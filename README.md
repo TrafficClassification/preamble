@@ -1,91 +1,63 @@
 # Preamble
 
-Preamble is a family of causal decoders for network traffic classification. A model reads bytes in arrival order and is pretrained by next-token prediction, first inside a packet and then across packets in a flow. Downstream classification reads the hidden state of the last visible token.
+**A family of causal decoders for network traffic. They read bytes in the order packets arrive.**
 
-This repository contains the Preamble-10M checkpoints, the shared tokenizer, a PyTorch loader, and the training loop used for that model. The other four sizes are on the Hugging Face model page.
-
-| | |
-|---|---|
-| Weights, all five sizes | https://huggingface.co/Kangshiqi/preamble |
-| This repository | https://github.com/TrafficClassification/preamble |
-
-The pretraining corpus is not released.
-
-## What is in this repository
-
-| File | Role |
-|---|---|
-| `stage1.safetensors` | Packet-stage checkpoint, selected at step 264,000 |
-| `stage2.safetensors` | Flow-stage checkpoint, selected at step 620,000. Downstream adaptation starts here |
-| `tokenizer.json` | Shared 3,000-entry byte-pair tokenizer |
-| `config.json` | Architecture, training steps, and file checksums |
-| `backbone.py` | Causal decoder used by the 10M checkpoints |
-| `inference.py` | Loads a backbone and, given an external adapter directory, a LoRA classifier |
-| `reproduce/` | Training loop, held-out row indices, and the cache check |
-| `SHA256SUMS` | Checksums for the files above |
-| `MODEL_CARD.md` | Same release, with the training record in Chinese |
-
-The 1M, 3M, 25M, and 64M checkpoints are not in this Git repository. Each of those files for 25M and 64M is larger than GitHub's 100 MB file limit. Download them from the Hugging Face repository, under `1M/`, `3M/`, `25M/`, and `64M/`. The files at the root of that repository are the same Preamble-10M weights as here.
-
-Task-specific LoRA adapters are not included. `load_classifier` expects a directory that contains `best.pt` and `result.json` from a finished adaptation run.
-
-## Preamble-10M
-
-The released backbone has 9,949,888 parameters.
+Pretraining is next-token prediction: first within a packet, then across the packets of a flow. Classification uses the hidden state of the last token the model has seen. Five sizes, from 1M to 64M parameters, share one 3,000-token byte-pair vocabulary. Preamble-10M is the released working model. It adapts with LoRA, updating fewer than 216,000 parameters.
 
 | | |
 |---|---|
-| Layers | 4 |
-| Width | 448 |
-| Query heads / key-value heads | 14 / 7 |
-| Head dimension | 32 |
-| Feed-forward width | 1,152 |
-| Vocabulary | 3,000 byte-pair tokens |
-| Position encoding | Rotary, base 1,000,000 |
-| Normalization | RMSNorm |
-| Feed-forward | Gated, SiLU |
-| Context | 1,024 tokens |
-| Embedding | Tied to the output projection |
+| All five checkpoints and the tokenizer | [huggingface.co/Kangshiqi/preamble](https://huggingface.co/Kangshiqi/preamble) |
+| This repository: 10M weights, loader, training loop | [github.com/TrafficClassification/preamble](https://github.com/TrafficClassification/preamble) |
 
-Both stages use the same next-token objective. Padding tokens are excluded from the loss. The packet stage trains on each packet as its own sequence, with windows of up to 64 tokens, so a prediction depends only on earlier bytes of that packet. It uses 8,519,540 packet records, learning rate `4e-4`, and the checkpoint at step 264,000 (validation NLL 2.0449). The flow stage starts from that checkpoint, concatenates packets in capture order, and extends the window to 1,024 tokens. It uses 2,241,633 flows, learning rate `5e-5`, and the checkpoint at step 620,000 (validation NLL 0.5709). Training uses seed 42.
+The pretraining corpus is not part of the release.
 
-For classification, the flow-stage weights stay frozen. Rank-8 LoRA is applied to the attention input and output projections and to the two feed-forward projections, with scaling `alpha/r = 16/8`. The linear head reads the last visible token and is initialized from the embeddings of the task's label tokens. A six-class head has 213,632 trainable parameters. A ten-class head has 215,424.
+## Models
 
-The loader uses the first 512 bytes of the packet prefix. Bytes are decoded as Latin-1 and passed to the tokenizer without added special tokens. The returned vector is the hidden state at the last token, with shape `1 x 448` for this model.
+| Model | Parameters | Layers × width | Packet checkpoint | Flow checkpoint | Where |
+|---|---:|---|---:|---:|---|
+| Preamble-1M | 999,808 | 4 × 128 | 142,000 | 616,000 | [`1M/`](https://huggingface.co/Kangshiqi/preamble/tree/main/1M) |
+| Preamble-3M | 3,523,072 | 4 × 256 | 172,000 | 904,000 | [`3M/`](https://huggingface.co/Kangshiqi/preamble/tree/main/3M) |
+| **Preamble-10M** | **9,949,888** | **4 × 448** | **264,000** | **620,000** | this repository, and the Hub root |
+| Preamble-25M | 26,122,624 | 7 × 576 | 190,000 | 538,000 | [`25M/`](https://huggingface.co/Kangshiqi/preamble/tree/main/25M) |
+| Preamble-64M | 64,252,288 | 10 × 768 | 244,000 | 544,000 | [`64M/`](https://huggingface.co/Kangshiqi/preamble/tree/main/64M) |
 
-## Other sizes
+The flow-stage checkpoint is the one used for classification. Preamble-25M and Preamble-64M are on Hugging Face only: a single file exceeds GitHub's 100 MB limit.
 
-All five models share the tokenizer and the block design. Depth and width are in each size's `config.json` on Hugging Face. The flow-stage step is the checkpoint used for downstream adaptation.
+## Reported results
 
-| Size | Parameters | Layers x width | Packet step | Flow step |
-|---|---:|---|---:|---:|
-| 1M | 999,808 | 4 x 128 | 142,000 | 616,000 |
-| 3M | 3,523,072 | 4 x 256 | 172,000 | 904,000 |
-| 10M | 9,949,888 | 4 x 448 | 264,000 | 620,000 |
-| 25M | 26,122,624 | 7 x 576 | 190,000 | 538,000 |
-| 64M | 64,252,288 | 10 x 768 | 244,000 | 544,000 |
+Same observation window for every method: at most four packets and 512 bytes. Scores are macro-F1, averaged over three supervised seeds. Preamble-10M is compared with the same architecture trained from scratch and with ten external classifiers.
 
-`backbone.py` instantiates the 10M model. Loading another size requires the depth, width, and head counts in that size's config.
+| | |
+|---|---|
+| Against training from scratch | Higher on all four archived tasks. The gap grows on naturally short flows, by 7.3 points on USTC Malware and 4.9 on CTU-13 |
+| Full-flow columns | YaTC, TrafficFormer, or SAM leads individual tasks. Preamble-10M is not the highest entry in those columns |
+| Cost | 7.8× the batched throughput of ET-BERT and TrafficFormer. Single-flow latency 4.28 ms, against 10.25 ms for YaTC |
+| Trainable parameters | 213,632 on a six-class task and 215,424 on a ten-class task. The backbone stays frozen |
+| Scaling | At 538,000 flow updates, validation loss falls from 0.758 at 1M to 0.503 at 64M. Preamble-64M has the highest four-task full-flow mean and leads the five pretrained sizes on three cross-environment tasks |
 
-## Use
+## Quick start
 
-Requirements: Python 3, PyTorch 2.4 or newer, `safetensors`, `tokenizers`, and NumPy.
+PyTorch 2.4 or newer, `safetensors`, `tokenizers`, and NumPy.
 
 ```sh
+git clone https://github.com/TrafficClassification/preamble.git
+cd preamble
 shasum -a 256 -c SHA256SUMS
 python inference.py
 ```
 
-The second command loads `stage2.safetensors` and checks that a 64-byte prefix encodes to a finite vector of shape `(1, 448)`.
+`python inference.py` loads `stage2.safetensors` and checks that a 64-byte prefix returns a finite vector of shape `(1, 448)`.
 
 ```python
 from inference import load_backbone, encode
 
 net = load_backbone("stage2", device="cpu")
-hidden = encode(net, bytes(range(64)))  # 1 x 448
+hidden = encode(net, packet_prefix)  # 1 x 448, last visible token
 ```
 
-`encode` accepts the bytes of the observed prefix. A downstream classifier is loaded separately:
+`packet_prefix` is the raw bytes of the observed flow, truncated to 512 bytes inside the loader. Bytes are decoded as Latin-1. The tokenizer adds no special tokens.
+
+A LoRA classifier is a separate directory containing `best.pt` and `result.json`. Those adapters are not in this release.
 
 ```python
 from inference import load_classifier, classify
@@ -94,18 +66,45 @@ model, classes = load_classifier("runs/vpn6/lora/seed0", device="cpu")
 label = classify(model, classes, packet_prefix)
 ```
 
-The adapter directory is not part of this release. Its `result.json` must record `method` as `lora`, and `base_sha256` must equal `config.json` field `stage2.source_sha256`.
+`result.json` must set `method` to `lora`, and `base_sha256` must match `stage2.source_sha256` in `config.json`.
 
-## Reproduction
+## Specification
 
-`reproduce/pretrain.py` reruns the 10M optimization from fingerprinted token arrays, not from raw packets. It expects `stage1_train.bin` and `stage2_train.bin` in the directory passed as `--corpus`, checks the SHA-256 values stored in `config.json`, and then trains on a CUDA device with seed 42.
+Preamble-10M is a causal Transformer. The input embedding is tied to the output projection. Each block uses rotary positions, RMSNorm, and a gated SiLU feed-forward. Attention is grouped-query: 14 query heads and 7 key-value heads, head dimension 32.
+
+| | Packet stage | Flow stage |
+|---|---|---|
+| Objective | Next token, conditioned only on earlier tokens | Same objective |
+| Sequence | One packet, up to 64 tokens | Packets of one flow, in capture order, up to 1,024 tokens |
+| Records | 8,519,540 | 2,241,633, initialized from the selected packet checkpoint |
+| Learning rate | 4e-4 | 5e-5 |
+| Selected step | 264,000 | 620,000 |
+| Validation NLL | 2.0449 | 0.5709 |
+
+Seed 42. Padding tokens are not in the loss. A later packet never enters the condition of an earlier prediction.
+
+Downstream, the flow-stage model is frozen. Rank-8 LoRA, with scaling `α/r = 16/8`, is applied to the attention input and output projections and to the two feed-forward projections. The classification head reads the last visible token and is initialized from the label-token embeddings.
+
+The other four sizes use this block and the same tokenizer. `backbone.py` builds the 10M model. Loading another size means taking its depth, width, and head counts from that size's `config.json`.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `stage1.safetensors`, `stage2.safetensors` | Preamble-10M |
+| `tokenizer.json` | Shared vocabulary |
+| `config.json` | Architecture, selected steps, checksums |
+| `backbone.py`, `inference.py` | Model and loader |
+| `reproduce/` | The 10M training loop and the held-out row indices |
+| `SHA256SUMS` | Checksum of every packaged file except this README |
+| `MODEL_CARD.md` | The same 10M record, in Chinese |
+
+## Training again
+
+`reproduce/pretrain.py` continues from token arrays, not from raw packets. It checks `stage1_train.bin` and `stage2_train.bin` against the SHA-256 values in `config.json`, then trains on CUDA with seed 42.
 
 ```sh
 python reproduce/pretrain.py --corpus /path/to/token_cache --output /path/to/run
 ```
 
-Those token caches, and the raw pretraining capture, are not in this repository.
-
-## Checksums
-
-`SHA256SUMS` covers every file shipped in the 10M package except this README. The weight checksums are also stored in `config.json` under `safetensors_sha256`.
+The token caches and the raw capture are not released.
