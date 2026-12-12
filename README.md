@@ -31,9 +31,24 @@ Same observation window for every method: at most four packets and 512 bytes. Sc
 |---|---|
 | Against training from scratch | Higher on all four archived tasks. The gap grows on naturally short flows, by 7.3 points on USTC Malware and 4.9 on CTU-13 |
 | Full-flow columns | YaTC, TrafficFormer, or SAM leads individual tasks. Preamble-10M is not the highest entry in those columns |
-| Cost | 7.8× the batched throughput of ET-BERT and TrafficFormer. Single-flow latency 4.28 ms, against 10.25 ms for YaTC |
+| Inference | [Preamble-10M on VPN6](#preamble-10m-inference) reaches 0.73 ms median single-flow latency and 2,534 flows/s at batch size 32 in the original order |
 | Trainable parameters | 213,632 on a six-class task and 215,424 on a ten-class task. The backbone stays frozen |
 | Scaling | At 538,000 flow updates, validation loss falls from 0.758 at 1M to 0.503 at 64M. Preamble-64M has the highest four-task full-flow mean and leads the five pretrained sizes on three cross-environment tasks |
+
+## Preamble-10M inference
+
+The paper benchmarks the six-class VPN6 classifier with LoRA weights merged into the backbone and CUDA Graph replay enabled. We used 256 VPN6 validation flows with one to four packets, up to 512 bytes per flow, on an RTX 3090 with PyTorch 2.4.1 and BF16 autocast.
+
+| Batch size | Measurement | Result |
+|---:|---|---:|
+| 1 | Median latency | **0.73 ms** |
+| 1 | 95th percentile latency | 0.83 ms |
+| 32 | Throughput in the original order | **2,534 flows/s** |
+| 32 | Throughput after sorting by token count | **3,970 flows/s** |
+
+Inputs were already on the GPU. Timing includes the classification head and class selection. It includes graph replay buffer copies and excludes packet collection, tokenization, host transfers, queueing, sorting, weight merging and graph capture. Latency covers 768 calls after warm-up. Throughput is the median of five passes.
+
+Running `python inference.py` checks backbone feature extraction. Use the [optimized classifier](#running-the-optimized-classifier) below for batched predictions.
 
 ## Quick start
 
@@ -52,6 +67,7 @@ python inference.py
 from inference import load_backbone, encode
 
 net = load_backbone("stage2", device="cpu")
+packet_prefix = bytes(range(64))
 hidden = encode(net, packet_prefix)  # 1 x 448, last visible token
 ```
 
@@ -67,6 +83,37 @@ label = classify(model, classes, packet_prefix)
 ```
 
 `result.json` must set `method` to `lora`, and `base_sha256` must match `stage2.source_sha256` in `config.json`.
+
+## Running the optimized classifier
+
+The code supports Preamble-10M classifiers trained with last-token pooling. The release includes the pretrained backbone, runner and benchmark. Supply your own task adapter, classification head and flows. To check the implementation without trained task weights, run `python test_inference.py -v`. The tests create a temporary synthetic adapter and skip graph replay when CUDA is unavailable.
+
+```python
+from inference import ClassifierRunner, load_classifier
+
+model, classes = load_classifier("my_adapter", device="cuda", merge_lora=True)
+runner = ClassifierRunner(model, classes, use_cuda_graphs=True)
+
+# Replace the example inputs with bytes from up to four packets per flow.
+prefixes = [bytes(range(i, i + 64)) for i in range(32)]
+labels = runner.classify(prefixes, batch_size=32, sort_by_length=True)
+single_label = runner.classify(prefixes[:1], batch_size=1)[0]
+```
+
+- `my_adapter/result.json` provides `method` (`lora`), `classes` in label order and `base_sha256` matching `stage2.source_sha256` in `config.json`. The `best.pt` state dict contains the 16 rank-8 adapter pairs and `head.weight`. See `make_adapter` in `test_inference.py` for the key names.
+- Merging folds each update into its FP32 projection in memory. The checkpoint files stay unchanged. For CPU inference use `device="cpu"` and omit `use_cuda_graphs=True`.
+- Use one runner per worker and CUDA stream. The first call for each shape captures a graph. Batch sizes 1 and 32 use lengths rounded up to multiples of 32 tokens. Other batch sizes run eagerly. Keep the model fixed while reusing the runner.
+- Sorting is optional. Returned labels follow the original order. For pretokenized inputs, `runner.predict_ids(tokens, lengths)` takes right-padded token IDs of shape `[B, T]` and valid lengths of shape `[B]`, both int64 on the model device. It returns class indices on that device.
+
+### Benchmark your own adapter
+
+Put exactly 256 flow prefixes in `prefixes.hex`, one hex string per line in the desired input order. Keep at most the first four packets per flow. The loader takes the first 512 bytes. Run from the repository root on a BF16-capable CUDA GPU.
+
+```sh
+python benchmark_inference.py my_adapter prefixes.hex --mode graph
+```
+
+Use `--mode merged` to measure merged weights with eager execution or `--mode lora` for separate adapters. All modes report batch-1 latency and batch-32 throughput in the original and length-sorted orders. Compare runs on the same GPU and inputs. The numbers above are measurements on the paper's VPN6 sample. Your flows and hardware can change the results.
 
 ## Specification
 
@@ -94,7 +141,8 @@ The other four sizes use this block and the same tokenizer. `backbone.py` builds
 | `stage1.safetensors`, `stage2.safetensors` | Preamble-10M |
 | `tokenizer.json` | Shared vocabulary |
 | `config.json` | Architecture, selected steps, checksums |
-| `backbone.py`, `inference.py` | Model and loader |
+| `backbone.py`, `inference.py` | Model, loader, LoRA merge and CUDA Graph runner |
+| `benchmark_inference.py`, `test_inference.py` | GPU timing and synthetic adapter tests |
 | `reproduce/` | The 10M training loop and the held-out row indices |
 | `SHA256SUMS` | Checksum of every packaged file except this README |
 | `MODEL_CARD.md` | The same 10M record, in Chinese |
