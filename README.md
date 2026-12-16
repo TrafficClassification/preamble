@@ -1,5 +1,7 @@
 # Preamble
 
+> 🚀 **Preamble Next is on the way!**
+
 **A family of causal decoders for network traffic. They read bytes in the order packets arrive.**
 
 Pretraining is next-token prediction: first within a packet, then across the packets of a flow. Classification uses the hidden state of the last token the model has seen. Five sizes, from 1M to 64M parameters, share one 3,000-token byte-pair vocabulary. Preamble-10M is the released working model. It adapts with LoRA, updating fewer than 216,000 parameters.
