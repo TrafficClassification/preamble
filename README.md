@@ -4,7 +4,7 @@
 >
 > - **Stronger performance.**
 > - **Better architecture.**
-> - **New features.**
+> - **New features.** Any-prefix classification
 
 **A family of causal decoders for network traffic. They read bytes in the order packets arrive.**
 
