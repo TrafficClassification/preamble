@@ -1,6 +1,14 @@
 # Preamble
 
 > 🚀 **Preamble Next is on the way!**
+>
+> A from-scratch redesign of the Preamble stack. Early results:
+>
+> - **Stronger performance.** On four standard traffic-classification benchmarks, a 1M-parameter Preamble Next model reaches **96.61** mean macro-F1 at the four-packet observation window — the highest average among eleven methods, including ten external baselines (next best: 94.91).
+> - **Better architecture.** A 2,048-entry byte-level BPE over complete packet headers, explicit `[FWD]`/`[BWD]` direction and `[EOP]` packet-boundary markers, 2D RoPE over packet index and byte offset, and variable-length training with no padding.
+> - **New features.** **Any-prefix classification**: one checkpoint works at every packet budget from 1 to 32. **Streaming inference**: a per-flow KV cache makes each new packet an incremental update that matches full re-encoding.
+>
+> Full technical report and checkpoints coming soon.
 
 **A family of causal decoders for network traffic. They read bytes in the order packets arrive.**
 
